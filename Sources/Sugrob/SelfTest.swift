@@ -130,8 +130,15 @@ enum SelfTest {
             let okFront = front.allSatisfy { $0.minY >= wins[1].minY + 8 && wins[1].contains($0) }
             let okBack = back.allSatisfy { !$0.intersects(capZone) && behind.contains($0) } && area(back) > 0
             let okNone = videoZones([info(0, wins[0], video: false)], capped: [0], frame: frame, dip: 8).isEmpty
-            print("video zones: front \(front.count) rects \(area(front)) pt², behind \(back.count) rects \(area(back)) pt², floating \(pip.count); checks: \(okFront && okBack && okNone ? "ok" : "FAILED")")
-            if !(okFront && okBack && okNone) { return 1 }
+            // полноэкранное видео: панель управления плеера — его же окно поверх картинки, снегу не опора;
+            // окно другого приложения на том же месте — опора; на паузе панель снова опора
+            let hud = CGRect(x: frame.midX - 220, y: frame.maxY - 130, width: 440, height: 60)
+            let stack = [WinInfo(id: 5, pid: 7, video: true, rect: hud), WinInfo(id: 6, pid: 8, rect: hud.insetBy(dx: 60, dy: 0)),
+                         WinInfo(id: 7, pid: 7, video: true, rect: frame)]
+            let okHud = dropPlayerChrome(stack).map { $0.id } == [6, 7]
+                && dropPlayerChrome(stack.map { var w = $0; w.video = false; return w }).count == 3
+            print("video zones: front \(front.count) rects \(area(front)) pt², behind \(back.count) rects \(area(back)) pt², floating \(pip.count), player panel \(okHud ? "dropped" : "KEPT"); checks: \(okFront && okBack && okNone && okHud ? "ok" : "FAILED")")
+            if !(okFront && okBack && okNone && okHud) { return 1 }
         }
 
         // 1i. значки рабочего стола: маленькие опоры (kind 3) со своей, небольшой высотой шапки

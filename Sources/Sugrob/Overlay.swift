@@ -15,6 +15,7 @@ struct SnowRules {
 
 struct WinInfo {
     var id: Int
+    var pid = 0
     var widget = false
     var video = false     // окно приложения, которое сейчас показывает видео (см. VideoWatch)
     var icon = false      // не окно, а значок рабочего стола: рамка — от его «крыши» до низа
@@ -100,9 +101,27 @@ func currentWindows(video: Bool = true) -> WindowSnapshot {
         let isVideo = !widget && playing.contains(pid)
         if widget { snap.widgets += 1 }
         if isVideo { snap.videoApps.insert(bundle.isEmpty ? "pid \(pid)" : bundle) }
-        snap.wins.append(WinInfo(id: (w[kCGWindowNumber as String] as? Int) ?? 0, widget: widget, video: isVideo, rect: rect))
+        snap.wins.append(WinInfo(id: (w[kCGWindowNumber as String] as? Int) ?? 0, pid: pid, widget: widget, video: isVideo, rect: rect))
     }
+    snap.wins = dropPlayerChrome(snap.wins)
     return snap
+}
+
+/// Панель управления, подписи, всплывающие подсказки плеера бывают отдельными окнами — того же
+/// приложения и того же уровня, поверх его окна с видео (в полноэкранном режиме — прямо на картинке).
+/// Шапка на таком окне легла бы посреди видео, поэтому, пока идёт видео, оно снегу не опора:
+/// его место закрывает зона окна с видео, а сугроб на нём уходит и вернётся, когда видео кончится.
+/// Окна других приложений перед видео шапку сохраняют. wins — от переднего к заднему.
+func dropPlayerChrome(_ wins: [WinInfo]) -> [WinInfo] {
+    guard wins.contains(where: { $0.video }) else { return wins }
+    func area(_ r: CGRect) -> CGFloat { r.isNull ? 0 : r.width * r.height }
+    return wins.enumerated().filter { i, w in
+        guard w.video else { return true }
+        let a = area(w.rect)
+        return !wins[(i + 1)...].contains { b in
+            b.video && b.pid == w.pid && area(b.rect) > a && area(w.rect.intersection(b.rect)) >= a * 0.9
+        }
+    }.map { $0.element }
 }
 
 /// Кому принадлежат окна не из обычного слоя — одной строкой, для журнала. Имена и содержимое окон
